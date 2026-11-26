@@ -1,0 +1,24 @@
+---
+- name: Validate Technitium role inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == "Debian"
+      - technitium_role_type in ["primary", "secondary"]
+    fail_msg: >-
+      This role requires a Debian-family system and
+      technitium_role_type must be either 'primary' or 'secondary'.
+
+- name: Install Technitium
+  ansible.builtin.include_tasks: install.yaml
+
+- name: Configure the primary Technitium node
+  ansible.builtin.include_tasks: primary.yml
+  when: technitium_role_type == "primary"
+
+- name: Configure a secondary Technitium node
+  ansible.builtin.include_tasks: secondary.yaml
+  when: technitium_role_type == "secondary"
+
+- name: Configure Technitium zones
+  ansible.builtin.include_tasks: zones.yaml
+  when: technitium_role_type == "primary"

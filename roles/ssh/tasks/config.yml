@@ -1,0 +1,13 @@
+---
+- name: Ensure OpenSSH server is installed and running
+  ansible.builtin.service:
+    name: ssh
+    enabled: true
+    state: started
+
+- name: Deploy ssh config
+  ansible.builtin.template:
+    src: sshd_config.j2
+    dest: /etc/ssh/sshd_config
+    mode: "0600"
+  notify: Restart sshd

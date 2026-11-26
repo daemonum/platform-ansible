@@ -1,0 +1,5 @@
+---
+- name: Unmount NFS share
+  ansible.posix.mount:
+    path: "{{ nfs_mount_point }}"
+    state: unmounted

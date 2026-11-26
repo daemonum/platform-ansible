@@ -1,0 +1,50 @@
+---
+- name: Log in to Technitium Web Console
+  ansible.builtin.uri:
+    url: "http://{{ technitium_primary_address }}:5380/api/user/login"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      user: admin
+      pass: "{{ technitium_admin_password }}"
+      includeInfo: true
+    validate_certs: false
+  register: technitium_login_result
+  no_log: true
+
+- name: Get current cluster state
+  ansible.builtin.uri:
+    url: "http://{{ technitium_primary_address }}:5380/api/admin/cluster/state"
+    method: GET
+    validate_certs: false
+    headers:
+      Authorization: "Bearer {{ technitium_login_result.json.token }}"
+  register: technitium_cluster_state
+
+- name: Initialize Technitium DNS Cluster
+  ansible.builtin.uri:
+    url: "http://{{ technitium_primary_address }}:5380/api/admin/cluster/init"
+    method: POST
+    body_format: form-urlencoded
+    headers:
+      Authorization: "Bearer {{ technitium_login_result.json.token }}"
+    body:
+      clusterDomain: "{{ technitium_cluster_domain }}"
+      primaryNodeIpAddresses: "{{ technitium_primary_address }}"
+    status_code: [200, 201]
+  register: technitium_cluster_init
+  changed_when: true
+  failed_when: technitium_cluster_init.json.status | default('error') != 'ok'
+  when: not (technitium_cluster_state.json.response.clusterInitialized | default(false) | bool)
+
+- name: Share the primary Technitium node domain
+  ansible.builtin.set_fact:
+    technitium_primary_domain: >-
+      {{ technitium_cluster_init.json.response.dnsServerDomain
+         if not (technitium_cluster_init.skipped | default(false))
+         else technitium_cluster_state.json.response.dnsServerDomain }}
+  delegate_to: "{{ technitium_target_host }}"
+  delegate_facts: true
+  loop: "{{ ansible_play_hosts }}"
+  loop_control:
+    loop_var: technitium_target_host

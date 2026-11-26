@@ -1,0 +1,23 @@
+---
+omni_version: "v1.9.1"
+omni_dex_version: "v2.45.1"
+
+omni_dir: /opt/omni
+omni_domain: ""
+omni_dex_domain: ""
+omni_admin_email: ""
+omni_eula_name: ""
+omni_wg_advertised_addr: ""
+
+omni_cert_dir: "/etc/letsencrypt/live/{{ omni_domain }}"
+omni_dex_cert_dir: "/etc/letsencrypt/live/{{ omni_dex_domain }}"
+omni_secrets:
+  gpg_private_key: ""
+  dex_client_secret: ""
+  admin_password_hash: ""
+
+omni_talos_version: v1.11.0
+omni_talos_architecture: amd64
+omni_talos_schematic_profiles: []
+omni_talos_schematic_directory: "{{ omni_dir }}/schematics"
+omni_talos_schematic_ids_file: "{{ omni_talos_schematic_directory }}/ids.json"

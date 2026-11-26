@@ -1,0 +1,10 @@
+---
+- name: Update Bind9 DNS primary
+  hosts: ns_primary
+  gather_facts: true
+  any_errors_fatal: true
+  tasks:
+    - name: Apply bind9 config
+      ansible.builtin.include_role:
+        name: bind9
+        tasks_from: config

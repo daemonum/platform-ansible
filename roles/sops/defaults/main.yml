@@ -1,0 +1,12 @@
+---
+sops_version: "3.13.1"
+sops_install_path: /usr/local/bin/sops
+
+sops_architecture_map:
+  x86_64: amd64
+  aarch64: arm64
+
+sops_age_key: ""
+sops_user: ""
+sops_age_dir: "/home/{{ sops_user }}/.config/sops/age"
+sops_age_keyfile: "{{ sops_age_dir }}/keys.txt"

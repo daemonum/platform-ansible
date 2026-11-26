@@ -1,0 +1,4 @@
+---
+- name: Install Certbot
+  ansible.builtin.import_tasks: install.yml
+  when: certbot_install | default(false) | bool

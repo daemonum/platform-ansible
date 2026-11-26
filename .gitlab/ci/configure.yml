@@ -1,0 +1,51 @@
+configure:
+  stage: configure
+
+  variables:
+    SOPS_AGE_KEY_FILE: /home/gitlab-runner/.config/sops/age/keys.txt
+
+  before_script:
+    - |
+      if [[ ! -f "playbooks/${PLAYBOOK}.yml" ]]; then
+        echo "Unknown playbook: playbooks/${PLAYBOOK}.yml"
+        exit 1
+      fi
+
+    - ansible-galaxy collection install -r requirements.yml
+
+    - install -d -m 700 "${CI_PROJECT_DIR}/.ci-secrets"
+    - umask 077
+    - sops --decrypt --extract '["ssh_servers_private_key"]' --output-type binary .secrets/ci-sops.yml > "${CI_PROJECT_DIR}/.ci-secrets/servers"
+    - sops --decrypt --extract '["ssh_gitlab_private_key"]' --output-type binary .secrets/ci-sops.yml > "${CI_PROJECT_DIR}/.ci-secrets/gitlab"
+    - chmod 600 "${CI_PROJECT_DIR}/.ci-secrets/servers" "${CI_PROJECT_DIR}/.ci-secrets/gitlab"
+    - ssh-keygen -y -f "${CI_PROJECT_DIR}/.ci-secrets/servers" >/dev/null
+    - ssh-keygen -y -f "${CI_PROJECT_DIR}/.ci-secrets/gitlab" >/dev/null
+
+    - export SSH_SERVERS_PRIVATE_KEY="${CI_PROJECT_DIR}/.ci-secrets/servers"
+    - export SSH_GITLAB_PRIVATE_KEY="${CI_PROJECT_DIR}/.ci-secrets/gitlab"
+
+    - eval "$(ssh-agent -s)"
+    - ssh-add "$SSH_SERVERS_PRIVATE_KEY"
+    - ssh-add "$SSH_GITLAB_PRIVATE_KEY"
+
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - touch ~/.ssh/known_hosts
+    - chmod 600 ~/.ssh/known_hosts
+    - |
+      if ! ssh-keygen -F gitlab.com -f ~/.ssh/known_hosts >/dev/null; then
+        ssh-keyscan -H gitlab.com >> ~/.ssh/known_hosts
+      fi
+
+  script:
+    - |
+      ansible-playbook \
+        -i "${INVENTORY:-inventories/hosts.ini}" \
+        --private-key "${SSH_SERVERS_PRIVATE_KEY}" \
+        ${EXTRA_VARS:+-e "$EXTRA_VARS"} \
+        "playbooks/${PLAYBOOK}.yml"
+
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "pipeline" && $PLAYBOOK
+    - if: $CI_PIPELINE_SOURCE == "web" && $PLAYBOOK
+    - when: never

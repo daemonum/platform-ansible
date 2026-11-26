@@ -1,0 +1,4 @@
+---
+- name: Install SOPS
+  ansible.builtin.import_tasks: install.yml
+  when: sops_install | default(false) | bool

@@ -1,0 +1,106 @@
+---
+# =============================================================================
+# Validate role configuration and platform support
+# =============================================================================
+
+- name: Validate GitLab Runner role inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["os_family"] in ["RedHat", "Debian"]
+      - (gitlab_runner_url | trim | length) > 0
+      - (gitlab_runner_token | trim | length) > 0
+      - gitlab_runner_executor in ["shell", "docker"]
+    fail_msg: >-
+      The GitLab Runner role requires a supported operating system,
+      URL, authentication token, and executor.
+    quiet: true
+
+# =============================================================================
+# Install GitLab Runner on Debian-based systems
+# =============================================================================
+
+- name: Configure Debian-based systems
+  when: ansible_facts["os_family"] == "Debian"
+  block:
+    - name: Add the official GitLab Runner repository
+      ansible.builtin.deb822_repository:
+        name: gitlab-runner
+        types:
+          - deb
+        uris:
+          - "https://packages.gitlab.com/runner/gitlab-runner/{{ ansible_facts['distribution'] | lower }}"
+        suites:
+          - "{{ ansible_facts['distribution_release'] }}"
+        components:
+          - main
+        signed_by: https://packages.gitlab.com/runner/gitlab-runner/gpgkey
+        state: present
+        enabled: true
+
+    - name: Refresh APT package indexes
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 0
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+    - name: Install GitLab Runner
+      ansible.builtin.apt:
+        name: gitlab-runner
+        state: present
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+# =============================================================================
+# Install GitLab Runner on Red Hat-based systems
+# =============================================================================
+
+- name: Configure Red Hat-based systems
+  when: ansible_facts["os_family"] == "RedHat"
+  block:
+    - name: Add the official GitLab Runner repository
+      ansible.builtin.get_url:
+        url: >-
+          https://packages.gitlab.com/install/repositories/runner/gitlab-runner/config_file.repo
+          ?os=el
+          &dist={{ ansible_facts["distribution_major_version"] }}
+          &source=script
+        dest: /etc/yum.repos.d/runner_gitlab-runner.repo
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install GitLab Runner
+      ansible.builtin.dnf:
+        name: gitlab-runner
+        state: present
+        update_cache: true
+
+# =============================================================================
+# Enable and start the GitLab Runner service
+# =============================================================================
+
+- name: Ensure GitLab Runner service is enabled and running
+  ansible.builtin.service:
+    name: gitlab-runner
+    state: started
+    enabled: true
+
+# =============================================================================
+# Register the GitLab Runner
+# =============================================================================
+
+- name: Register GitLab Runner
+  ansible.builtin.command:
+    argv:
+      - gitlab-runner
+      - register
+      - --non-interactive
+      - --url
+      - "{{ gitlab_runner_url }}"
+      - --token
+      - "{{ gitlab_runner_token }}"
+      - --executor
+      - "{{ gitlab_runner_executor }}"
+    creates: /etc/gitlab-runner/config.toml
+  no_log: true

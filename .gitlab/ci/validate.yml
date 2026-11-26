@@ -1,0 +1,24 @@
+ansible-lint:
+  stage: validate
+  script:
+    - ansible-galaxy install -r requirements.yml
+    - ansible-lint
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+
+syntax-check:
+  stage: validate
+  script:
+    - ansible-galaxy install -r requirements.yml
+    - |
+      while IFS= read -r playbook; do
+        ansible-playbook \
+          --syntax-check \
+          -i inventories/hosts.ini \
+          --extra-vars target=localhost \
+          "$playbook"
+      done < <(find playbooks -type f -name '*.yml' -print | sort)
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH

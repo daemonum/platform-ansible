@@ -1,0 +1,18 @@
+---
+ansible_user: root
+
+packages_debian_repos:
+  - filename: opentofu
+    uri: https://packages.opentofu.org/opentofu/tofu/any/
+    suite: any
+    components:
+      - main
+    signed_by: https://packages.opentofu.org/opentofu/tofu/gpgkey
+
+packages_list:
+  - tofu
+  - ansible-core
+  - ansible-lint
+
+sops_version: "3.13.1"
+sops_user: "actions-runner"

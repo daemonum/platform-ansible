@@ -1,0 +1,46 @@
+---
+ansible_user: daemonum
+
+# Packages Role Variables
+packages_list:
+  - curl
+
+# Docker Role Variables
+docker_daemon_config:
+  log-driver: json-file
+  log-opts:
+    max-size: 10m
+    max-file: "3"
+
+# Certbot Role Variables
+certbot_email: admin@daemonum.net
+certbot_domains:
+  - omni.app.local.daemonum.net
+  - dex.app.local.daemonum.net
+
+# Omni Role Variables
+omni_version: "v1.9.1"
+omni_dex_version: "v2.45.1"
+
+omni_domain: omni.app.local.daemonum.net
+omni_dex_domain: dex.app.local.daemonum.net
+omni_admin_email: admin@daemonum.net
+omni_eula_name: "Asomodian Bath"
+omni_account_uuid: "E782618B-B3BC-4075-BA03-6ED16DA12054"
+omni_wg_advertised_addr: "omni.app.local.daemonum.net:50180"
+
+omni_talos_version: "v1.13.5"
+omni_talos_schematic_profiles:
+  - name: standard
+    extensions:
+      - qemu-guest-agent
+      - iscsi-tools
+      - util-linux-tools
+
+  - name: nvidia
+    extensions:
+      - qemu-guest-agent
+      - iscsi-tools
+      - util-linux-tools
+      - nvidia-container-toolkit
+      - nonfree-kmod-nvidia

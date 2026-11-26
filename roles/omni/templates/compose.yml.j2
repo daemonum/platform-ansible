@@ -1,0 +1,58 @@
+services:
+  dex:
+    image: ghcr.io/dexidp/dex:{{ omni_dex_version }}
+    user: "0:0"
+    restart: unless-stopped
+    ports:
+      - "5556:5556"
+    volumes:
+      - {{ omni_dir }}/dex.yaml:/etc/dex/dex.yaml:ro,Z
+      - {{ omni_dex_cert_dir }}/fullchain.pem:/etc/dex/tls/fullchain.pem:ro,Z
+      - {{ omni_dex_cert_dir }}/privkey.pem:/etc/dex/tls/privkey.pem:ro,Z
+    command: ["dex", "serve", "/etc/dex/dex.yaml"]
+
+  omni:
+    image: ghcr.io/siderolabs/omni:{{ omni_version }}
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [NET_ADMIN]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    depends_on: [dex]
+    volumes:
+      - {{ omni_dir }}/data:/_out:rw,Z
+      - {{ omni_dir }}/omni.asc:/omni.asc:ro,Z
+      - {{ omni_cert_dir }}/fullchain.pem:/tls.crt:ro,Z
+      - {{ omni_cert_dir }}/privkey.pem:/tls.key:ro,Z
+    command:
+      - --name=omni
+      - --cert=/tls.crt
+      - --key=/tls.key
+      - --machine-api-cert=/tls.crt
+      - --machine-api-key=/tls.key
+      - --machine-api-bind-addr=0.0.0.0:8090
+      - --private-key-source=file:///omni.asc
+      - --event-sink-port=8091
+      - --bind-addr=0.0.0.0:443
+      - --k8s-proxy-bind-addr=0.0.0.0:8100
+      - --advertised-api-url=https://{{ omni_domain }}/
+      - --machine-api-advertised-url=https://{{ omni_domain }}:8090/
+      - --siderolink-wireguard-advertised-addr={{ omni_wg_advertised_addr }}
+      - --advertised-kubernetes-proxy-url=https://{{ omni_domain }}:8100/
+      - --account-id={{ omni_account_uuid }}
+      - --auth-auth0-enabled=false
+      - --auth-oidc-enabled=true
+      - --auth-oidc-provider-url=https://{{ omni_dex_domain }}:5556
+      - --auth-oidc-client-id=omni
+      - --auth-oidc-client-secret={{ omni_secrets.dex_client_secret }}
+      - --auth-oidc-scopes=openid
+      - --auth-oidc-scopes=profile
+      - --auth-oidc-scopes=email
+      - --create-initial-service-account
+      - --initial-service-account-role=Admin
+      - --initial-service-account-lifetime=8760h
+      - --initial-service-account-key-path=/_out/initial-service-account-key
+      - --sqlite-storage-path=/_out/sqlite/omni.db
+      - --initial-users={{ omni_admin_email }}
+      - --eula-accept-name={{ omni_eula_name }}
+      - --eula-accept-email={{ omni_admin_email }}

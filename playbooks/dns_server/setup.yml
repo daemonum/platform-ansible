@@ -1,0 +1,8 @@
+---
+- name: Deploy Technitium DNS Cluster Server
+  hosts: dns
+  gather_facts: true
+  any_errors_fatal: true
+  roles:
+    - role: packages
+    - role: technitium

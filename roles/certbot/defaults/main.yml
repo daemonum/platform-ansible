@@ -1,0 +1,5 @@
+---
+certbot_email: ""
+certbot_domains: []
+certbot_cloudflare_token: ""
+certbot_credentials_path: /etc/letsencrypt/cloudflare.ini

@@ -1,0 +1,10 @@
+---
+- name: Install Omni
+  ansible.builtin.include_tasks:
+    file: "install.yml"
+  when: omni_install | default(false) | bool
+
+- name: Generate Talos installation schematics
+  ansible.builtin.import_tasks:
+    file: generate_schematics.yml
+  when: omni_generate_schematics | default(false) | bool

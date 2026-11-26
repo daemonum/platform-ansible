@@ -1,0 +1,6 @@
+---
+- name: Configure SSH
+  ansible.builtin.include_tasks:
+    file: config.yml
+    apply:
+      tags: [ssh, config]

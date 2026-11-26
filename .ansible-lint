@@ -1,0 +1,13 @@
+---
+profile: production
+
+exclude_paths:
+  - .gitlab/
+  - .gitlab-ci.yml
+  - .secrets/
+  - collections/
+  - inventories/group_vars/**/*.sops.yml
+  - inventories/host_vars/**/*.sops.yml
+
+extra_vars:
+  target: localhost

@@ -1,0 +1,4 @@
+---
+- name: Install Gitlab Runner
+  ansible.builtin.import_tasks: install.yml
+  when: gitlab_runner_install | default(false) | bool

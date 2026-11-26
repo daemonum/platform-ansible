@@ -1,0 +1,100 @@
+---
+# =============================================================================
+# Validate role configuration and platform support
+# =============================================================================
+
+- name: Validate Certbot role inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["os_family"] in ["Debian", "RedHat"]
+      - (certbot_email | trim | length) > 0
+      - certbot_domains is sequence
+      - certbot_domains is not string
+      - (certbot_domains | length) > 0
+      - (certbot_cloudflare_token | trim | length) > 0
+      - certbot_credentials_path is match("^/")
+    fail_msg: >-
+      The Certbot role requires Debian or RedHat, a valid email,
+      at least one domain, a Cloudflare API token, and an absolute
+      credentials path.
+    quiet: true
+
+# =============================================================================
+# Install Certbot on Debian-based systems
+# =============================================================================
+
+- name: Configure Debian-based systems
+  when: ansible_facts["os_family"] == "Debian"
+  block:
+    - name: Install Certbot and Cloudflare DNS plugin
+      ansible.builtin.apt:
+        name:
+          - certbot
+          - python3-certbot-dns-cloudflare
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+# =============================================================================
+# Install Certbot on Red Hat-based systems
+# =============================================================================
+
+- name: Configure Red Hat-based systems
+  when: ansible_facts["os_family"] == "RedHat"
+  block:
+    - name: Enable EPEL repository
+      ansible.builtin.dnf:
+        name: epel-release
+        state: present
+
+    - name: Install Certbot and Cloudflare DNS plugin
+      ansible.builtin.dnf:
+        name:
+          - certbot
+          - python3-certbot-dns-cloudflare
+        state: present
+        update_cache: true
+
+# =============================================================================
+# Configure Cloudflare API credentials
+# =============================================================================
+
+- name: Create Certbot configuration directory
+  ansible.builtin.file:
+    path: "{{ certbot_credentials_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write Cloudflare credentials
+  ansible.builtin.template:
+    src: cloudflare.ini.j2
+    dest: "{{ certbot_credentials_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+# =============================================================================
+# Request certificates using the Cloudflare DNS challenge
+# =============================================================================
+
+- name: Issue certificates
+  ansible.builtin.command:
+    argv:
+      - certbot
+      - certonly
+      - --dns-cloudflare
+      - --dns-cloudflare-credentials
+      - "{{ certbot_credentials_path }}"
+      - --non-interactive
+      - --agree-tos
+      - --email
+      - "{{ certbot_email }}"
+      - --domain
+      - "{{ item }}"
+    creates: "/etc/letsencrypt/live/{{ item }}/fullchain.pem"
+  loop: "{{ certbot_domains }}"

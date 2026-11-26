@@ -1,0 +1,8 @@
+---
+- name: Mount NFS share
+  ansible.posix.mount:
+    path: "{{ nfs_mount_path }}"
+    src: "{{ nfs_source_path }}"
+    fstype: nfs
+    opts: "{{ nfs_mount_opts | default('rw,nofail,_netdev') }}"
+    state: mounted

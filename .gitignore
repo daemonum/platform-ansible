@@ -1,0 +1,46 @@
+# Ansible retry files
+*.retry
+
+
+# Downloaded Galaxy content.
+# ansible.cfg sets collections_path = ./collections and roles_path = ./roles.
+# Collections are installed from requirements.yml, so they are build output.
+# roles/ is first-party and IS tracked — do not add it here.
+collections/
+!collections/requirements.yml
+
+# Fact caching and local artifacts
+.ansible/
+fact_cache/
+*.log
+
+# Key material
+*.pem
+*.key
+*.pub
+!**/templates/*.pub
+id_rsa*
+id_ed25519*
+
+# Kubeconfigs pulled down by the kubeconfig role.
+# NOTE: these are anchored with a leading slash. An unanchored "kubeconfig"
+# would also match the roles/kubeconfig/ DIRECTORY and silently exclude
+# that role from the repository.
+/kubeconfig
+/kubeconfig.*
+*.kubeconfig
+/talosconfig
+/talosconfig.*
+
+# Python tooling
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editor / OS
+**/.vscode
+**/.idea
+**/.DS_Store
+*.swp
+*~

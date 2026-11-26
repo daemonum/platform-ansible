@@ -1,0 +1,18 @@
+issuer: https://{{ omni_dex_domain }}:5556
+storage:
+  type: memory
+web:
+  https: 0.0.0.0:5556
+  tlsCert: /etc/dex/tls/fullchain.pem
+  tlsKey: /etc/dex/tls/privkey.pem
+enablePasswordDB: true
+staticClients:
+  - name: Omni
+    id: omni
+    secret: {{ omni_secrets.dex_client_secret }}
+    redirectURIs:
+      - https://{{ omni_domain }}/oidc/consume
+staticPasswords:
+  - email: "{{ omni_admin_email }}"
+    username: "admin"
+    hash: "{{ omni_secrets.admin_password_hash }}"

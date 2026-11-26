@@ -1,0 +1,22 @@
+---
+managed_user: daemonum
+timezone: America/Chicago
+domain_name: local.daemonum.net
+linux_home_path: "/home/{{ managed_user }}"
+
+packages_base_lxc_packages:
+  - vim
+  - gnupg
+  - curl
+  - wget
+  - git
+  - jq
+  - htop
+  - dnsutils
+  - tcpdump
+  - lsof
+  - unzip
+  - tar
+  - bash-completion
+  - nfs-common
+  - openssh-server

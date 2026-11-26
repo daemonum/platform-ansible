@@ -1,0 +1,13 @@
+---
+- name: Deploy Runner for Github Actions
+  hosts: actions-runner-01
+  gather_facts: true
+  vars:
+    docker_install: true
+    sops_install: true
+    actions_runner_install: true
+  roles:
+    - role: packages
+    - role: sops
+    - role: docker
+    - role: gitlab_runner

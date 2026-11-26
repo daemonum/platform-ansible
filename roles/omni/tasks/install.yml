@@ -1,0 +1,205 @@
+---
+# =============================================================================
+# Check Docker availability
+# =============================================================================
+
+- name: Check Docker
+  ansible.builtin.command:
+    argv:
+      - docker
+      - info
+  register: omni_docker_check
+  changed_when: false
+  failed_when: false
+
+- name: Check Docker Compose
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - version
+  register: omni_compose_check
+  changed_when: false
+  failed_when: false
+
+# =============================================================================
+# Check Omni and Dex TLS certificates
+# =============================================================================
+
+- name: Check required TLS files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ omni_cert_dir }}/fullchain.pem"
+    - "{{ omni_cert_dir }}/privkey.pem"
+    - "{{ omni_dex_cert_dir }}/fullchain.pem"
+    - "{{ omni_dex_cert_dir }}/privkey.pem"
+  loop_control:
+    label: "{{ item }}"
+  register: omni_tls_files
+
+# =============================================================================
+# Check kernel device requirements
+# =============================================================================
+
+- name: Check TUN device
+  ansible.builtin.stat:
+    path: /dev/net/tun
+  register: omni_tun_device
+
+# =============================================================================
+# Validate host prerequisites
+# =============================================================================
+
+- name: Validate Omni prerequisites
+  ansible.builtin.assert:
+    that:
+      - omni_docker_check.rc == 0
+      - omni_compose_check.rc == 0
+      - >-
+        omni_tls_files.results
+        | selectattr("stat.exists", "equalto", false)
+        | list
+        | length == 0
+      - omni_tun_device.stat.exists
+    fail_msg: >-
+      Omni requires a running Docker service, the Docker Compose plugin,
+      Omni and Dex TLS certificates, and the /dev/net/tun device.
+    quiet: true
+
+# =============================================================================
+# Validate role configuration
+# =============================================================================
+
+- name: Validate Omni role inputs
+  ansible.builtin.assert:
+    that:
+      - (omni_version | trim | length) > 0
+      - (omni_dex_version | trim | length) > 0
+      - (omni_dir | trim | length) > 0
+      - omni_dir is match("^/")
+      - (omni_cert_dir | trim | length) > 0
+      - omni_cert_dir is match("^/")
+      - (omni_dex_cert_dir | trim | length) > 0
+      - omni_dex_cert_dir is match("^/")
+      - (omni_domain | trim | length) > 0
+      - (omni_dex_domain | trim | length) > 0
+      - (omni_admin_email | trim | length) > 0
+      - (omni_eula_name | trim | length) > 0
+      - (omni_wg_advertised_addr | trim | length) > 0
+      - omni_secrets is mapping
+      - (omni_secrets.get("gpg_private_key", "") | trim | length) > 0
+      - (omni_secrets.get("dex_client_secret", "") | trim | length) > 0
+      - (omni_secrets.get("admin_password_hash", "") | trim | length) > 0
+    fail_msg: >-
+      The Omni role requires versions, absolute installation and certificate
+      directories, Omni and Dex domains, administrator information, a
+      WireGuard address, and all encrypted Omni secrets.
+    quiet: true
+
+# =============================================================================
+# Create Omni installation directories
+# =============================================================================
+
+- name: Create Omni directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ omni_dir }}"
+      mode: "0750"
+
+    - path: "{{ omni_dir }}/data"
+      mode: "0700"
+
+    - path: "{{ omni_dir }}/data/sqlite"
+      mode: "0700"
+  loop_control:
+    label: "{{ item.path }}"
+
+# =============================================================================
+# Install Omni encryption material
+# =============================================================================
+
+- name: Install Omni etcd encryption key
+  ansible.builtin.copy:
+    content: "{{ omni_secrets.gpg_private_key | trim }}\n"
+    dest: "{{ omni_dir }}/omni.asc"
+    owner: root
+    group: root
+    mode: "0400"
+  no_log: true
+  notify: Restart Omni stack
+
+- name: Read installed Omni encryption key
+  ansible.builtin.slurp:
+    src: "{{ omni_dir }}/omni.asc"
+  register: omni_installed_gpg_private_key
+  no_log: true
+
+- name: Validate installed Omni encryption key armor
+  ansible.builtin.assert:
+    that:
+      - >-
+        (omni_installed_gpg_private_key.content | b64decode)
+        is match('^-----BEGIN PGP PRIVATE KEY BLOCK-----')
+      - >-
+        (omni_installed_gpg_private_key.content | b64decode | trim)
+        is search('-----END PGP PRIVATE KEY BLOCK-----$')
+    fail_msg: >-
+      The installed Omni encryption key is not an ASCII-armored OpenPGP
+      private key.
+    quiet: true
+  no_log: true
+
+# =============================================================================
+# Render Omni and Dex configuration
+# =============================================================================
+
+- name: Apply Dex configuration
+  ansible.builtin.template:
+    src: dex.yaml.j2
+    dest: "{{ omni_dir }}/dex.yaml"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart Omni stack
+
+- name: Apply Omni Compose stack
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ omni_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart Omni stack
+
+# =============================================================================
+# Deploy the Omni Compose stack
+# =============================================================================
+
+- name: Bring up the Omni stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ omni_dir }}"
+    state: present
+    pull: missing
+
+- name: Apply pending Omni stack restart
+  ansible.builtin.meta: flush_handlers
+
+# =============================================================================
+# Install the Omni command-line client
+# =============================================================================
+
+- name: Install omnictl
+  ansible.builtin.get_url:
+    url: "https://github.com/siderolabs/omni/releases/download/{{ omni_version }}/omnictl-linux-amd64"
+    dest: /usr/local/bin/omnictl
+    owner: root
+    group: root
+    mode: "0755"

@@ -1,0 +1,161 @@
+---
+# =============================================================================
+# Validate schematic configuration
+# =============================================================================
+
+- name: Validate Talos schematic inputs
+  ansible.builtin.assert:
+    that:
+      - (omni_talos_architecture | trim | length) > 0
+      - (omni_talos_version | trim | length) > 0
+      - omni_talos_schematic_profiles is sequence
+      - omni_talos_schematic_profiles is not string
+      - (omni_talos_schematic_profiles | length) > 0
+    fail_msg: >-
+      Talos schematic generation requires an architecture, a version,
+      and at least one schematic profile.
+    quiet: true
+
+- name: Validate Talos schematic profiles
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - (item.name | trim | length) > 0
+      - item.name is match("^[a-z][a-z0-9_-]*$")
+      - item.extensions | default([]) is sequence
+      - item.extensions | default([]) is not string
+    fail_msg: >-
+      Every Talos schematic profile requires a unique lowercase name
+      and an extensions list.
+    quiet: true
+  loop: "{{ omni_talos_schematic_profiles }}"
+  loop_control:
+    label: "{{ item.name | default('unnamed') }}"
+
+- name: Validate Talos schematic profile names are unique
+  ansible.builtin.assert:
+    that:
+      - >-
+        omni_talos_schematic_profiles
+        | map(attribute="name")
+        | unique
+        | length
+        ==
+        omni_talos_schematic_profiles
+        | length
+    fail_msg: Talos schematic profile names must be unique.
+    quiet: true
+
+# =============================================================================
+# Wait and Grab Omni automation Key
+# =============================================================================
+
+- name: Wait for Omni automation key
+  ansible.builtin.wait_for:
+    path: "{{ omni_dir }}/data/initial-service-account-key"
+    state: present
+    timeout: 120
+
+- name: Read Omni automation key
+  ansible.builtin.slurp:
+    src: "{{ omni_dir }}/data/initial-service-account-key"
+  register: omni_service_account_key
+  no_log: true
+
+# =============================================================================
+# Generate Talos installation schematics
+# =============================================================================
+
+- name: Generate Talos installation schematics
+  ansible.builtin.command:
+    cmd: >-
+      /usr/local/bin/omnictl download iso
+      --arch {{ omni_talos_architecture | quote }}
+      --talos-version {{ omni_talos_version | quote }}
+      {% for extension in item.extensions | default([]) %}
+      --extensions {{ extension | quote }}
+      {% endfor %}
+      --pxe
+  loop: "{{ omni_talos_schematic_profiles }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: omni_talos_schematic_generation
+  changed_when: false
+  retries: 12
+  delay: 5
+  until: omni_talos_schematic_generation is succeeded
+  environment:
+    OMNI_ENDPOINT: "https://{{ omni_domain }}"
+    OMNI_SERVICE_ACCOUNT_KEY: >-
+      {{ omni_service_account_key.content | b64decode | trim }}
+  no_log: true
+
+# =============================================================================
+# Build the schematic identifier map
+# =============================================================================
+
+- name: Initialize Talos schematic data
+  ansible.builtin.set_fact:
+    omni_talos_schematic_data:
+      talos_version: "{{ omni_talos_version }}"
+      schematics: {}
+
+- name: Add generated schematic IDs to data
+  ansible.builtin.set_fact:
+    omni_talos_schematic_data: >-
+      {{
+        omni_talos_schematic_data
+        | combine(
+            {
+              "schematics":
+                omni_talos_schematic_data.schematics
+                | combine(
+                    {
+                      item.item.name:
+                        item.stdout | regex_search("[0-9a-f]{64}")
+                    }
+                  )
+            },
+            recursive=true
+          )
+      }}
+  loop: "{{ omni_talos_schematic_generation.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+# =============================================================================
+# Validate generated schematic identifiers
+# =============================================================================
+
+- name: Validate generated schematic IDs
+  ansible.builtin.assert:
+    that:
+      - item.value is string
+      - item.value is match("^[0-9a-f]{64}$")
+    fail_msg: >-
+      Omni did not return a valid Talos schematic ID for
+      profile {{ item.key }}.
+    quiet: true
+  loop: "{{ omni_talos_schematic_data.schematics | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+# =============================================================================
+# Persist schematic identifiers on the Omni server
+# =============================================================================
+
+- name: Create Talos schematic directory
+  ansible.builtin.file:
+    path: "{{ omni_talos_schematic_directory }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Save Talos schematic IDs
+  ansible.builtin.copy:
+    content: "{{ omni_talos_schematic_data | to_nice_json }}\n"
+    dest: "{{ omni_talos_schematic_ids_file }}"
+    owner: root
+    group: root
+    mode: "0644"
