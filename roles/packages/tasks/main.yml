@@ -12,29 +12,29 @@
       The package role requires Archlinux, Debian, or RedHat
       and packages_list as a non-empty list.
     quiet: true
-  
+
 - name: Install packages on Arch Linux-based systems
   ansible.builtin.import_tasks: install_archlinux.yml
   when: 
-  - packages_install_archlinux | default(false) | bool
+  - packages_install | default(false) | bool
   - ansible_facts["os_family"] == "Archlinux"
 
 - name: Install packages on Debian-based systems
   ansible.builtin.import_tasks: install_debian.yml
   when: 
-  - packages_install_debian | default(false) | bool
+  - packages_install | default(false) | bool
   - ansible_facts["os_family"] == "Debian"
 
 - name: Install packages on RedHat-based systems
   ansible.builtin.import_tasks: install_redhat.yml
   when: 
-    - packages_install_redhat | default(false) | bool
+    - packages_install | default(false) | bool
     - ansible_facts["os_family"] == "RedHat"
 
 - name: Install Python environments
   ansible.builtin.import_tasks: install_python_env.yml
   when: 
-    - packages_install_python_env | default(false) | bool
+    - packages_install | default(false) | bool
     - (packages_python_environments | default([]) | length) > 0
 
 
