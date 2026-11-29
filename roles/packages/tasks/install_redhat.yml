@@ -1,0 +1,21 @@
+- name: Install packages on Red Hat-based systems
+  when: ansible_facts["os_family"] == "RedHat"
+  block:
+    - name: Add custom repositories
+      ansible.builtin.yum_repository:
+        name: "{{ item.name }}"
+        description: "{{ item.description | default(item.name) }}"
+        baseurl: "{{ item.baseurl }}"
+        gpgcheck: "{{ item.gpgcheck | default(true) }}"
+        gpgkey: "{{ item.gpgkey | default(omit) }}"
+        enabled: "{{ item.enabled | default(true) }}"
+        sslverify: "{{ item.sslverify | default(true) }}"
+      loop: "{{ packages_redhat_repos | default([]) }}"
+
+    - name: Install packages
+      ansible.builtin.dnf:
+        name: "{{ packages_list }}"
+        state: present
+      environment:
+        LANG: C
+        LC_ALL: C

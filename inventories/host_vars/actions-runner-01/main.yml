@@ -1,6 +1,4 @@
 ---
-ansible_user: root
-
 packages_debian_repos:
   - filename: opentofu
     uri: https://packages.opentofu.org/opentofu/tofu/any/
@@ -11,8 +9,28 @@ packages_debian_repos:
 
 packages_list:
   - tofu
+  - sudo
   - ansible-core
   - ansible-lint
+  - vim
+  - gnupg
+  - wget
+  - git
+  - jq
+  - htop
+  - dnsutils
+  - tcpdump
+  - lsof
+  - unzip
+  - bash-completion
+  - nfs-common
+  - openssh-server
+  - ca-certificates
+  - curl
+  - tar
+
+docker_users:
+  - "actions-runner"
 
 sops_version: "3.13.1"
 sops_user: "actions-runner"

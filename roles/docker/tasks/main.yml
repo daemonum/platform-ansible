@@ -1,4 +1,23 @@
 ---
-- name: Install Docker
-  ansible.builtin.import_tasks: install.yml
-  when: docker_install | default(false) | bool
+- name: Explain how to enable Docker installation
+  ansible.builtin.debug:
+    msg: "Docker installation was skipped. Set docker_install_debian: true to install Docker on Debian."
+  when: not (docker_install_debian | default(false) | bool)
+
+- name: Validate Docker installation platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["os_family"] == "Debian"
+    fail_msg: "docker_install_debian is enabled, but this host is not Debian-based."
+    quiet: true
+  when: docker_install_debian | default(false) | bool
+
+- name: Install Docker on Debian-based systems
+  ansible.builtin.import_tasks: install_debian.yml
+  when:
+    - docker_install_debian | default(false) | bool
+    - ansible_facts["os_family"] == "Debian"
+  
+
+
+    

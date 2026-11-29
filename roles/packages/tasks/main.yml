@@ -1,7 +1,4 @@
 ---
-# =============================================================================
-# Validate role configuration and platform support
-# =============================================================================
 
 - name: Validate package role inputs
   ansible.builtin.assert:
@@ -15,132 +12,29 @@
       The package role requires Archlinux, Debian, or RedHat
       and packages_list as a non-empty list.
     quiet: true
+  
+- name: Install packages on Arch Linux-based systems
+  ansible.builtin.import_tasks: install_archlinux.yml
+  when: 
+  - packages_install_archlinux | default(false) | bool
+  - ansible_facts["os_family"] == "Archlinux"
 
-# =============================================================================
-# Configure packages on Arch Linux-based systems
-# =============================================================================
+- name: Install packages on Debian-based systems
+  ansible.builtin.import_tasks: install_debian.yml
+  when: 
+  - packages_install_debian | default(false) | bool
+  - ansible_facts["os_family"] == "Debian"
 
-- name: Configure Arch Linux-based systems
-  when: ansible_facts["os_family"] == "Archlinux"
-  block:
-    - name: Add custom repositories to pacman.conf
-      ansible.builtin.blockinfile:
-        path: /etc/pacman.conf
-        block: |
-          {% for repo in packages_arch_repos | default([]) %}
-          [{{ repo.name }}]
-          {% if repo.siglevel is defined %}
-          SigLevel = {{ repo.siglevel }}
-          {% endif %}
-          Server = {{ repo.server }}
+- name: Install packages on RedHat-based systems
+  ansible.builtin.import_tasks: install_redhat.yml
+  when: 
+    - packages_install_redhat | default(false) | bool
+    - ansible_facts["os_family"] == "RedHat"
 
-          {% endfor %}
-        marker: "# {mark} ANSIBLE MANAGED REPOSITORIES"
-        create: false
-        validate: "pacman-conf -c %s"
-      when: (packages_arch_repos | default([]) | length) > 0
+- name: Install Python environments
+  ansible.builtin.import_tasks: install_python_env.yml
+  when: 
+    - packages_install_python_env | default(false) | bool
+    - (packages_python_environments | default([]) | length) > 0
 
-    - name: Update package database
-      community.general.pacman:
-        update_cache: true
 
-    - name: Install packages
-      community.general.pacman:
-        name: "{{ packages_list }}"
-        state: present
-
-# =============================================================================
-# Configure packages on Debian-based systems
-# =============================================================================
-
-- name: Configure Debian-based systems
-  when: ansible_facts["os_family"] == "Debian"
-  block:
-    - name: Add custom repositories
-      ansible.builtin.deb822_repository:
-        name: "{{ item.filename }}"
-        types:
-          - deb
-        uris:
-          - "{{ item.uri }}"
-        suites:
-          - "{{ item.suite }}"
-        components: "{{ item.components }}"
-        signed_by: "{{ item.signed_by }}"
-        state: "{{ item.state | default('present') }}"
-        enabled: true
-      loop: "{{ packages_debian_repos | default([]) }}"
-
-    - name: Update package cache
-      ansible.builtin.apt:
-        update_cache: true
-        cache_valid_time: 3600
-
-    - name: Install DEB packages from URLs
-      ansible.builtin.apt:
-        deb: "{{ item }}"
-        state: present
-      loop: "{{ packages_deb_url_packages | default([]) }}"
-      environment:
-        DEBIAN_FRONTEND: noninteractive
-
-    - name: Install packages
-      ansible.builtin.apt:
-        name: "{{ packages_list }}"
-        state: present
-      environment:
-        DEBIAN_FRONTEND: noninteractive
-
-# =============================================================================
-# Configure packages on Red Hat-based systems
-# =============================================================================
-
-- name: Configure Red Hat-based systems
-  when: ansible_facts["os_family"] == "RedHat"
-  block:
-    - name: Add custom repositories
-      ansible.builtin.yum_repository:
-        name: "{{ item.name }}"
-        description: "{{ item.description | default(item.name) }}"
-        baseurl: "{{ item.baseurl }}"
-        gpgcheck: "{{ item.gpgcheck | default(true) }}"
-        gpgkey: "{{ item.gpgkey | default(omit) }}"
-        enabled: "{{ item.enabled | default(true) }}"
-        sslverify: "{{ item.sslverify | default(true) }}"
-      loop: "{{ packages_redhat_repos | default([]) }}"
-
-    - name: Install packages
-      ansible.builtin.dnf:
-        name: "{{ packages_list }}"
-        state: present
-      environment:
-        LANG: C
-        LC_ALL: C
-
-# =============================================================================
-# Configure isolated Python environments
-# =============================================================================
-
-- name: Configure Python environments
-  when: (packages_python_environments | default([]) | length) > 0
-  block:
-    - name: Install Python tools into isolated environments
-      ansible.builtin.pip:
-        name: "{{ item.packages }}"
-        state: present
-        virtualenv: "{{ item.path }}"
-        virtualenv_command: /usr/bin/python3 -m venv
-      loop: "{{ packages_python_environments }}"
-
-    - name: Expose Python tool executables system-wide
-      ansible.builtin.file:
-        src: "{{ item.0.path }}/bin/{{ item.1 }}"
-        dest: "/usr/local/bin/{{ item.1 }}"
-        state: link
-        owner: root
-        group: root
-      loop: >-
-        {{
-          packages_python_environments
-          | subelements("executables")
-        }}

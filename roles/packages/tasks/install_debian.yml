@@ -1,0 +1,37 @@
+- name: Install packages on Debian-based systems
+  when: ansible_facts["os_family"] == "Debian"
+  block:
+    - name: Add custom repositories
+      ansible.builtin.deb822_repository:
+        name: "{{ item.filename }}"
+        types:
+          - deb
+        uris:
+          - "{{ item.uri }}"
+        suites:
+          - "{{ item.suite }}"
+        components: "{{ item.components }}"
+        signed_by: "{{ item.signed_by }}"
+        state: "{{ item.state | default('present') }}"
+        enabled: true
+      loop: "{{ packages_debian_repos | default([]) }}"
+
+    - name: Update package cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install DEB packages from URLs
+      ansible.builtin.apt:
+        deb: "{{ item }}"
+        state: present
+      loop: "{{ packages_deb_url_packages | default([]) }}"
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+    - name: Install packages
+      ansible.builtin.apt:
+        name: "{{ packages_list }}"
+        state: present
+      environment:
+        DEBIAN_FRONTEND: noninteractive

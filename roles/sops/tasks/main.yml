@@ -1,4 +1,36 @@
 ---
-- name: Install SOPS
-  ansible.builtin.import_tasks: install.yml
-  when: sops_install | default(false) | bool
+- name: Validate SOPS installation inputs
+  ansible.builtin.assert:
+    that:
+      - sops_version | default('') | string | trim | length > 0
+      - sops_install_path | default('') | string | trim | length > 0
+      - sops_architecture_map is mapping
+      - ansible_facts["architecture"] in sops_architecture_map
+    fail_msg: >-
+      SOPS installation requires a version, an install path,
+      and a supported architecture.
+    quiet: true
+  when: sops_install_linux | default(false) | bool
+
+- name: Validate SOPS age key configuration inputs
+  ansible.builtin.assert:
+    that:
+      - sops_user | default('') | string | trim | length > 0
+      - sops_age_key | default('') | string | trim | length > 0
+      - sops_age_dir | default('') | string | trim | length > 0
+      - sops_age_keyfile | default('') | string | trim | length > 0
+    fail_msg: >-
+      SOPS configuration requires sops_user, sops_age_key,
+      sops_age_dir, and sops_age_keyfile.
+    quiet: true
+  when: sops_configure | default(false) | bool
+
+- name: Install SOPS on Linux-based systems
+  ansible.builtin.import_tasks: install_linux.yml
+  when:
+    - sops_install_linux | default(false) | bool
+    - ansible_facts["system"] == "Linux"
+
+- name: Configure SOPS age key
+  ansible.builtin.import_tasks: configure.yml
+  when: sops_configure | default(false) | bool

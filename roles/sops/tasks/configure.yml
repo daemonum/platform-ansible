@@ -1,0 +1,17 @@
+---
+- name: Create SOPS age key directory
+  ansible.builtin.file:
+    path: "{{ sops_age_dir }}"
+    state: directory
+    owner: "{{ sops_user }}"
+    group: "{{ sops_user }}"
+    mode: "0700"
+
+- name: Install SOPS age private key
+  ansible.builtin.copy:
+    content: "{{ sops_age_key | trim }}\n"
+    dest: "{{ sops_age_keyfile }}"
+    owner: "{{ sops_user }}"
+    group: "{{ sops_user }}"
+    mode: "0600"
+  no_log: true

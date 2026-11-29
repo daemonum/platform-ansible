@@ -1,0 +1,32 @@
+---
+- name: Deploy runner for GitHub Actions
+  hosts: actions-runner-01
+  gather_facts: true
+
+  vars:
+    packages_install_debian: true
+
+    docker_install_debian: true
+    docker_configure: true
+
+    sops_install_linux: true
+    sops_configure: true
+
+    actions_runner_install_debian: true
+
+  pre_tasks:
+    - name: Require runner configuration
+      ansible.builtin.assert:
+        that:
+          - actions_runner_url | default('') | string | trim | length > 0
+          - actions_runner_token | default('') | string | trim | length > 0
+          - sops_age_key | default('') | string | trim | length > 0
+        fail_msg: >-
+          Required runner settings are missing.
+          Provide actions_runner_url, actions_runner_token, and sops_age_key.
+
+  roles:
+    - role: packages
+    - role: actions_runner
+    - role: docker
+    - role: sops

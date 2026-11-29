@@ -1,0 +1,32 @@
+---
+- name: Include Assert tasks
+  ansible.builtin.include_tasks: assert.yml
+  tags:
+    - install
+    - uninstall
+
+- name: Include tasks to install dependencies
+  ansible.builtin.include_tasks: install_deps.yml
+  when:
+    - runner_state|lower == "started" or runner_state|lower == "stopped"
+    - github_actions_system == "linux"
+  tags:
+    - install
+
+- name: Save base runner directory and name
+  ansible.builtin.set_fact:
+    runner_base_dir: "{{ runner_dir }}"
+    runner_base_name: "{{ runner_name }}"
+
+- name: Configure a runner for each repository
+  ansible.builtin.include_tasks: configure.yml
+  loop: "{{ github_repos | default(['']) }}"
+  loop_control:
+    loop_var: current_github_repo
+    label: "{{ current_github_repo }}"
+  vars:
+    runner_dir: "{{ runner_base_dir ~ '-' ~ current_github_repo if github_repos is defined else runner_base_dir }}"
+    runner_name: "{{ runner_base_name ~ '-' ~ current_github_repo if github_repos is defined else runner_base_name }}"
+  tags:
+    - install
+    - uninstall

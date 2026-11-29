@@ -1,0 +1,29 @@
+---
+- name: Install packages on Arch Linux-based systems
+  when: ansible_facts["os_family"] == "Archlinux"
+  block:
+    - name: Add custom repositories to pacman.conf
+      ansible.builtin.blockinfile:
+        path: /etc/pacman.conf
+        block: |
+          {% for repo in packages_arch_repos | default([]) %}
+          [{{ repo.name }}]
+          {% if repo.siglevel is defined %}
+          SigLevel = {{ repo.siglevel }}
+          {% endif %}
+          Server = {{ repo.server }}
+
+          {% endfor %}
+        marker: "# {mark} ANSIBLE MANAGED REPOSITORIES"
+        create: false
+        validate: "pacman-conf -c %s"
+      when: (packages_arch_repos | default([]) | length) > 0
+
+    - name: Update package database
+      community.general.pacman:
+        update_cache: true
+
+    - name: Install packages
+      community.general.pacman:
+        name: "{{ packages_list }}"
+        state: present
